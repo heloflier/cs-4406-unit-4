@@ -247,8 +247,148 @@ function toggleSpecular() {
 }
 
 // ----------------------------------------------------------------------------
-// 11. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the
-//     spacecraft, 3 the probe, 4 the planet, 5 the moon
+// 11. Task 2c: nebulae, planet atmosphere and color management
+//     Nebulae are big flat sprites with soft cloud textures drawn on a canvas,
+//     blended additively (colors add up like light). The atmosphere is three
+//     slightly larger shells around the planet, drawn from the inside so only
+//     a soft glowing rim shows. The C key cycles three color setups:
+//       CORRECT: textures marked as sRGB, output converted back to sRGB
+//       LINEAR OUTPUT: output not converted, so everything looks too dark
+//       UNTAGGED TEXTURES: textures not marked as sRGB, so they look washed out
+//     The two rows of swatches at the bottom left are the check: the top row
+//     is drawn by WebGL and the bottom row is the true CSS color.
+// ----------------------------------------------------------------------------
+
+function makeCloudTexture(color) {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d");
+  for (let i = 0; i < 7; i++) {
+    const x = size / 2 + (rand() - 0.5) * size * 0.35;
+    const y = size / 2 + (rand() - 0.5) * size * 0.35;
+    const r = size * (0.12 + 0.16 * rand());
+    const gradient = g.createRadialGradient(x, y, 0, x, y, r);
+    gradient.addColorStop(0, color + "cc"); // color plus alpha, fades to nothing
+    gradient.addColorStop(1, color + "00");
+    g.fillStyle = gradient;
+    g.fillRect(0, 0, size, size);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace; // canvas pixels are sRGB
+  return texture;
+}
+
+const nebulaTextures = [];
+const nebulaSprites = [];
+const nebulae = [
+  { color: "#8a3ffc", x: -35, y: 18, z: -90, size: 90 },
+  { color: "#20c4b0", x: 30, y: -5, z: -100, size: 80 },
+  { color: "#e0408f", x: 5, y: 25, z: -110, size: 70 }
+];
+for (const n of nebulae) {
+  const texture = makeCloudTexture(n.color);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5
+  }));
+  sprite.position.set(n.x, n.y, n.z);
+  sprite.scale.set(n.size, n.size, 1);
+  scene.add(sprite);
+  nebulaTextures.push(texture);
+  nebulaSprites.push(sprite);
+}
+
+// Atmosphere: shells a little bigger than the planet, seen from the inside (BackSide)
+for (const [radius, opacity] of [[5.15, 0.3], [5.4, 0.15], [5.75, 0.07]]) {
+  const shell = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 48, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x6fb7ff, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+      transparent: true, opacity, depthWrite: false
+    })
+  );
+  shell.position.copy(planet.position);
+  scene.add(shell);
+}
+
+const colorModes = [
+  { name: "CORRECT (sRGB textures, sRGB output)", output: THREE.SRGBColorSpace, textures: THREE.SRGBColorSpace },
+  { name: "LINEAR OUTPUT (too dark)", output: THREE.LinearSRGBColorSpace, textures: THREE.SRGBColorSpace },
+  { name: "UNTAGGED TEXTURES (washed out)", output: THREE.SRGBColorSpace, textures: THREE.NoColorSpace }
+];
+let colorMode = 0;
+function cycleColorMode() {
+  colorMode = (colorMode + 1) % colorModes.length;
+  const mode = colorModes[colorMode];
+  renderer.outputColorSpace = mode.output;
+  for (const texture of nebulaTextures) {
+    texture.colorSpace = mode.textures;
+    texture.needsUpdate = true;
+  }
+  for (const root of [scene, overlayScene]) {
+    root.traverse((object) => {
+      if (object.material) object.material.needsUpdate = true; // rebuild shaders
+    });
+  }
+}
+
+// Color check: true colors drawn two ways. The top row is rendered by WebGL in
+// a second pass on top of the scene, the bottom row is plain CSS (always correct).
+const swatches = [
+  { name: "gray", hex: 0x808080 },
+  { name: "planet", hex: 0x4f7fa8 },
+  { name: "air", hex: 0x6fb7ff },
+  { name: "purple", hex: 0x8a3ffc },
+  { name: "teal", hex: 0x20c4b0 }
+];
+const swatchSize = 56, swatchGap = 12, swatchLeft = 20, swatchBottom = 20, labelHeight = 16;
+
+const overlayScene = new THREE.Scene();
+const overlayCamera = new THREE.OrthographicCamera(0, window.innerWidth, window.innerHeight, 0, -1, 1);
+
+const swatchBar = document.createElement("div");
+Object.assign(swatchBar.style, {
+  position: "fixed", left: swatchLeft + "px", bottom: swatchBottom + "px",
+  display: "flex", gap: swatchGap + "px", font: "11px monospace", color: "#ddd", pointerEvents: "none"
+});
+document.body.appendChild(swatchBar);
+
+swatches.forEach((swatch, i) => {
+  const css = "#" + swatch.hex.toString(16).padStart(6, "0");
+
+  const item = document.createElement("div");
+  item.style.width = swatchSize + "px";
+  item.innerHTML = '<div style="height:' + swatchSize + "px;background:" + css + '"></div>' + swatch.name;
+  swatchBar.appendChild(item);
+
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(swatchSize, swatchSize),
+    new THREE.MeshBasicMaterial({ color: swatch.hex })
+  );
+  plate.position.set(
+    swatchLeft + i * (swatchSize + swatchGap) + swatchSize / 2,
+    swatchBottom + labelHeight + swatchSize + 6 + swatchSize / 2,
+    0
+  );
+  overlayScene.add(plate);
+});
+
+// Captions to the right of each row, so it is clear which row is which
+function addCaption(text, centerFromBottom) {
+  const note = document.createElement("div");
+  note.textContent = text;
+  Object.assign(note.style, {
+    position: "fixed", left: swatchLeft + swatches.length * (swatchSize + swatchGap) + "px",
+    bottom: centerFromBottom - 7 + "px", font: "11px monospace", color: "#ddd", pointerEvents: "none"
+  });
+  document.body.appendChild(note);
+}
+addCaption("\u2190 rendered by WebGL (changes with C)", swatchBottom + labelHeight + swatchSize + 6 + swatchSize / 2);
+addCaption("\u2190 true CSS color (the reference)", swatchBottom + labelHeight + swatchSize / 2);
+
+// ----------------------------------------------------------------------------
+// 12. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the
+//     spacecraft, 3 the probe, 4 the planet, 5 the moon, 6 the nebulae
 // ----------------------------------------------------------------------------
 
 const views = {
@@ -257,7 +397,8 @@ const views = {
   Digit2: { target: [12, -2, 8], position: [12.5, 0.5, 13] },
   Digit3: { target: [16, 4, -10], position: [22, 5.5, -2] },
   Digit4: { target: [-11, 3.5, -8.5], position: [-7, 9, 16] },
-  Digit5: { target: [-7, 6.3, -5], position: [-10.5, 4.2, -9.5] }
+  Digit5: { target: [-7, 6.3, -5], position: [-10.5, 4.2, -9.5] },
+  Digit6: { target: [0, 8, -70], position: [0, 6, 12] }
 };
 
 function goToView(name) {
@@ -267,7 +408,7 @@ function goToView(name) {
 }
 
 // ----------------------------------------------------------------------------
-// 12. Keyboard
+// 13. Keyboard
 // ----------------------------------------------------------------------------
 
 window.addEventListener("keydown", (e) => {
@@ -277,38 +418,48 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyP") toggleProbeMaterial();
   if (e.code === "KeyA") cycleLightMode();
   if (e.code === "KeyS") toggleSpecular();
+  if (e.code === "KeyC") cycleColorMode();
 });
 
 // ----------------------------------------------------------------------------
-// 13. HUD: a small readout of what each key does and its current state
+// 14. HUD: a small readout of what each key does and its current state
 // ----------------------------------------------------------------------------
 
 const hud = document.getElementById("hud");
 function updateHud() {
   hud.textContent =
     "Space shading lab\n" +
-    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft   3: probe   4: planet   5: moon\n" +
+    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft   3: probe   4: planet   5: moon   6: nebulae\n" +
     "1a  F  asteroid shading: " + (flatShading ? "FLAT (one normal per triangle)" : "SMOOTH (averaged normals)") + "\n" +
     "1b  L  spacecraft material: " + (shipLit ? "LAMBERT (lit, smooth)" : "BASIC (unlit, flat color)") + "\n" +
     "1c  P  probe material: " + (probeIsPhong ? "PHONG (diffuse + specular highlight)" : "LAMBERT (no highlight)") + "\n" +
     "2a  A  lights: " + lightModes[lightMode].name + "\n" +
-    "2b  S  specular (moon + probe): " + (specularOn ? "ON (white highlight)" : "OFF (no highlight)");
+        "2b  S  specular (moon + probe): " + (specularOn ? "ON (white highlight)" : "OFF (no highlight)") + "\n" +
+    "2c  C  color setup: " + colorModes[colorMode].name;
 }
 
 // ----------------------------------------------------------------------------
-// 14. Resize and render loop
+// 15. Resize and render loop
 // ----------------------------------------------------------------------------
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  overlayCamera.right = window.innerWidth;
+  overlayCamera.top = window.innerHeight;
+  overlayCamera.updateProjectionMatrix();
 });
+
+renderer.autoClear = false; // we draw two passes: the scene, then the swatches on top
 
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
   updateHud();
+  renderer.clear();
   renderer.render(scene, camera);
+  renderer.clearDepth();
+  renderer.render(overlayScene, overlayCamera);
 }
 animate();
