@@ -92,7 +92,7 @@ rock.computeVertexNormals();
 
 const asteroidMaterial = new THREE.MeshLambertMaterial({ color: 0x8a7f73, flatShading: false });
 const asteroid = new THREE.Mesh(rock, asteroidMaterial);
-asteroid.position.set(-4, -1, 3);
+asteroid.position.set(-4, -3, 9);
 scene.add(asteroid);
 
 let flatShading = false;
@@ -135,7 +135,7 @@ const glow = new THREE.Mesh(
 glow.position.set(-2.02, 0, 0);
 ship.add(glow);
 
-ship.position.set(7, 0, 6);
+ship.position.set(12, -2, 8);
 ship.rotation.y = 0.5;
 scene.add(ship);
 
@@ -183,7 +183,7 @@ addProbePart(new THREE.CylinderGeometry(0.14, 0.14, 0.9, 16).rotateZ(Math.PI / 2
 addProbePart(new THREE.CylinderGeometry(0.04, 0.04, 3.4, 8).rotateZ(Math.PI / 2), 0x9aa3ad, -2.1, -0.3, 0); // science boom
 addProbePart(new THREE.BoxGeometry(0.4, 0.3, 0.3), 0x4a4f57, -3.9, -0.3, 0);                                // instruments
 
-probe.position.set(3, 1.5, -5);
+probe.position.set(16, 4, -10);
 probe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.5, 0.3, 0.81).normalize()); // aim the dish
 scene.add(probe);
 
@@ -225,16 +225,39 @@ function cycleLightMode() {
 }
 
 // ----------------------------------------------------------------------------
-// 10. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the
-//    spacecraft, 3 the probe, 4 the planet
+// 10. Task 2b: icy moon and specular highlights
+//     The moon uses Phong with a bright white specular color and fairly high
+//     shininess, like smooth ice. The S key turns specular on and off for the
+//     moon and the probe by switching their specular color between white and
+//     black. Diffuse light stays the same, only the shiny spot disappears.
+// ----------------------------------------------------------------------------
+
+const moonMaterial = new THREE.MeshPhongMaterial({ color: 0xcfe6f2, specular: 0xffffff, shininess: 100 });
+const moon = new THREE.Mesh(new THREE.SphereGeometry(1.2, 48, 32), moonMaterial);
+moon.position.set(-7, 5.5, -5);
+scene.add(moon);
+
+const shinyMaterials = [moonMaterial, ...probeParts.map((part) => part.userData.phong)];
+let specularOn = true;
+function toggleSpecular() {
+  specularOn = !specularOn;
+  for (const material of shinyMaterials) {
+    material.specular.setHex(specularOn ? 0xffffff : 0x000000);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 11. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the
+//     spacecraft, 3 the probe, 4 the planet, 5 the moon
 // ----------------------------------------------------------------------------
 
 const views = {
   Digit0: { target: [0, 0, 0], position: [0, 4, 26] },
-  Digit1: { target: [-4, -1, 3], position: [-4, 0.5, 10] },
-  Digit2: { target: [7, 0, 6], position: [7.5, 2.5, 11] },
-  Digit3: { target: [3, 1.5, -5], position: [9, 3, 3] },
-  Digit4: { target: [-16, 2, -12], position: [6, 13, 2] }
+  Digit1: { target: [-4, -3, 9], position: [-7, 2, 15] },
+  Digit2: { target: [12, -2, 8], position: [12.5, 0.5, 13] },
+  Digit3: { target: [16, 4, -10], position: [22, 5.5, -2] },
+  Digit4: { target: [-11, 3.5, -8.5], position: [-7, 9, 16] },
+  Digit5: { target: [-7, 6.3, -5], position: [-10.5, 4.2, -9.5] }
 };
 
 function goToView(name) {
@@ -244,7 +267,7 @@ function goToView(name) {
 }
 
 // ----------------------------------------------------------------------------
-// 10. Keyboard
+// 12. Keyboard
 // ----------------------------------------------------------------------------
 
 window.addEventListener("keydown", (e) => {
@@ -253,25 +276,27 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyL") toggleShipLighting();
   if (e.code === "KeyP") toggleProbeMaterial();
   if (e.code === "KeyA") cycleLightMode();
+  if (e.code === "KeyS") toggleSpecular();
 });
 
 // ----------------------------------------------------------------------------
-// 11. HUD: a small readout that later steps will fill in
+// 13. HUD: a small readout of what each key does and its current state
 // ----------------------------------------------------------------------------
 
 const hud = document.getElementById("hud");
 function updateHud() {
   hud.textContent =
     "Space shading lab\n" +
-    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft   3: probe   4: planet\n" +
+    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft   3: probe   4: planet   5: moon\n" +
     "1a  F  asteroid shading: " + (flatShading ? "FLAT (one normal per triangle)" : "SMOOTH (averaged normals)") + "\n" +
     "1b  L  spacecraft material: " + (shipLit ? "LAMBERT (lit, smooth)" : "BASIC (unlit, flat color)") + "\n" +
     "1c  P  probe material: " + (probeIsPhong ? "PHONG (diffuse + specular highlight)" : "LAMBERT (no highlight)") + "\n" +
-    "2a  A  lights: " + lightModes[lightMode].name;
-  }
+    "2a  A  lights: " + lightModes[lightMode].name + "\n" +
+    "2b  S  specular (moon + probe): " + (specularOn ? "ON (white highlight)" : "OFF (no highlight)");
+}
 
 // ----------------------------------------------------------------------------
-// 12. Resize and render loop
+// 14. Resize and render loop
 // ----------------------------------------------------------------------------
 
 window.addEventListener("resize", () => {
