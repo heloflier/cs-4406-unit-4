@@ -196,15 +196,45 @@ function toggleProbeMaterial() {
 }
 
 // ----------------------------------------------------------------------------
-// 9. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the
-//    spacecraft, 3 the probe
+// 9. Task 2a: planet that shows ambient and diffuse light
+//    One big Lambert sphere. Ambient light reaches every side equally, so
+//    alone it gives a flat disc with no depth. Diffuse light depends on the
+//    angle between the surface and the sun (cosine law): bright facing the
+//    sun, fading to dark at the edge of the night side. The A key cycles
+//    through: both, ambient only, diffuse only. (The lights are global, so
+//    the other objects change too.)
+// ----------------------------------------------------------------------------
+
+const planet = new THREE.Mesh(
+  new THREE.SphereGeometry(5, 64, 48),
+  new THREE.MeshLambertMaterial({ color: 0x4f7fa8 })
+);
+planet.position.set(-16, 2, -12);
+scene.add(planet);
+
+const lightModes = [
+  { name: "BOTH (ambient + diffuse)", ambient: 0.12, sun: 2.2 },
+  { name: "AMBIENT ONLY (flat, no depth)", ambient: 1.0, sun: 0 },
+  { name: "DIFFUSE ONLY (depth, black night side)", ambient: 0, sun: 2.2 }
+];
+let lightMode = 0;
+function cycleLightMode() {
+  lightMode = (lightMode + 1) % lightModes.length;
+  ambient.intensity = lightModes[lightMode].ambient;
+  sun.intensity = lightModes[lightMode].sun;
+}
+
+// ----------------------------------------------------------------------------
+// 10. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the
+//    spacecraft, 3 the probe, 4 the planet
 // ----------------------------------------------------------------------------
 
 const views = {
   Digit0: { target: [0, 0, 0], position: [0, 4, 26] },
   Digit1: { target: [-4, -1, 3], position: [-4, 0.5, 10] },
   Digit2: { target: [7, 0, 6], position: [7.5, 2.5, 11] },
-  Digit3: { target: [3, 1.5, -5], position: [9, 3, 3] }
+  Digit3: { target: [3, 1.5, -5], position: [9, 3, 3] },
+  Digit4: { target: [-16, 2, -12], position: [6, 13, 2] }
 };
 
 function goToView(name) {
@@ -222,6 +252,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyF") toggleFlatShading();
   if (e.code === "KeyL") toggleShipLighting();
   if (e.code === "KeyP") toggleProbeMaterial();
+  if (e.code === "KeyA") cycleLightMode();
 });
 
 // ----------------------------------------------------------------------------
@@ -232,11 +263,12 @@ const hud = document.getElementById("hud");
 function updateHud() {
   hud.textContent =
     "Space shading lab\n" +
-    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft   3: probe\n" +
+    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft   3: probe   4: planet\n" +
     "1a  F  asteroid shading: " + (flatShading ? "FLAT (one normal per triangle)" : "SMOOTH (averaged normals)") + "\n" +
     "1b  L  spacecraft material: " + (shipLit ? "LAMBERT (lit, smooth)" : "BASIC (unlit, flat color)") + "\n" +
-    "1c  P  probe material: " + (probeIsPhong ? "PHONG (diffuse + specular highlight)" : "LAMBERT (no highlight)");
-}
+    "1c  P  probe material: " + (probeIsPhong ? "PHONG (diffuse + specular highlight)" : "LAMBERT (no highlight)") + "\n" +
+    "2a  A  lights: " + lightModes[lightMode].name;
+  }
 
 // ----------------------------------------------------------------------------
 // 12. Resize and render loop
