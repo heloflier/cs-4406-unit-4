@@ -1,6 +1,6 @@
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import * as THREE from "https://esm.sh/three@0.160.0";
+import { OrbitControls } from "https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js";
+import { mergeVertices } from "https://esm.sh/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js";
 
 // ----------------------------------------------------------------------------
 // 1. Renderer: draws the scene into a <canvas> inside #app
@@ -92,7 +92,7 @@ rock.computeVertexNormals();
 
 const asteroidMaterial = new THREE.MeshLambertMaterial({ color: 0x8a7f73, flatShading: false });
 const asteroid = new THREE.Mesh(rock, asteroidMaterial);
-asteroid.position.set(-2, -1, 4);
+asteroid.position.set(-4, -1, 3);
 scene.add(asteroid);
 
 let flatShading = false;
@@ -103,12 +103,59 @@ function toggleFlatShading() {
 }
 
 // ----------------------------------------------------------------------------
-// 7. Camera shortcuts: key 0 shows everything, key 1 flies to the asteroid
+// 7. Task 1b: spacecraft built from basic shapes, all with Lambert material
+//    Lambert = ambient + diffuse light only: smooth and matte, no shiny spots.
+//    The L key swaps the body between Lambert (lit) and Basic (ignores lights).
+// ----------------------------------------------------------------------------
+
+const ship = new THREE.Group();
+const shipParts = [];
+
+function addPart(geometry, color, x, y, z) {
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color }));
+  mesh.position.set(x, y, z);
+  ship.add(mesh);
+  shipParts.push(mesh);
+  return mesh;
+}
+
+addPart(new THREE.CylinderGeometry(0.6, 0.6, 3, 24).rotateZ(Math.PI / 2), 0xe8e8ee, 0, 0, 0);          // hull
+addPart(new THREE.ConeGeometry(0.6, 1.3, 24).rotateZ(-Math.PI / 2), 0xe8e8ee, 2.15, 0, 0);              // nose
+addPart(new THREE.SphereGeometry(0.45, 24, 16).scale(1.2, 0.7, 0.9), 0x2a4a8a, 1.0, 0.5, 0);            // cockpit
+addPart(new THREE.BoxGeometry(1.0, 0.08, 1.1), 0xc0392b, -1.1, 0, 0.95).rotation.y = -0.6;              // left wing, swept back
+addPart(new THREE.BoxGeometry(1.0, 0.08, 1.1), 0xc0392b, -1.1, 0, -0.95).rotation.y = 0.6;              // right wing, swept back
+addPart(new THREE.BoxGeometry(0.9, 0.9, 0.08), 0xc0392b, -1.2, 0.6, 0);                                 // tail fin
+addPart(new THREE.CylinderGeometry(0.4, 0.5, 0.5, 24).rotateZ(Math.PI / 2), 0x555a63, -1.75, 0, 0);     // engine
+
+// Engine glow: an unlit disc, so it always shows its full color
+const glow = new THREE.Mesh(
+  new THREE.CircleGeometry(0.32, 24).rotateY(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x4fc3ff, side: THREE.DoubleSide })
+);
+glow.position.set(-2.02, 0, 0);
+ship.add(glow);
+
+ship.position.set(7, 0, 6);
+ship.rotation.y = 0.5;
+scene.add(ship);
+
+let shipLit = true;
+function toggleShipLighting() {
+  shipLit = !shipLit;
+  for (const part of shipParts) {
+    const color = part.material.color;
+    part.material = shipLit ? new THREE.MeshLambertMaterial({ color }) : new THREE.MeshBasicMaterial({ color });
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 8. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the spacecraft
 // ----------------------------------------------------------------------------
 
 const views = {
   Digit0: { target: [0, 0, 0], position: [0, 4, 26] },
-  Digit1: { target: [-2, -1, 4], position: [-2, 0.5, 11] }
+  Digit1: { target: [-4, -1, 3], position: [-4, 0.5, 10] },
+  Digit2: { target: [7, 0, 6], position: [7.5, 2.5, 11] }
 };
 
 function goToView(name) {
@@ -118,28 +165,30 @@ function goToView(name) {
 }
 
 // ----------------------------------------------------------------------------
-// 8. Keyboard
+// 9. Keyboard
 // ----------------------------------------------------------------------------
 
 window.addEventListener("keydown", (e) => {
   if (views[e.code]) goToView(e.code);
   if (e.code === "KeyF") toggleFlatShading();
+  if (e.code === "KeyL") toggleShipLighting();
 });
 
 // ----------------------------------------------------------------------------
-// 9. HUD: a small readout that later steps will fill in
+// 10. HUD: a small readout that later steps will fill in
 // ----------------------------------------------------------------------------
 
 const hud = document.getElementById("hud");
 function updateHud() {
   hud.textContent =
     "Space shading lab\n" +
-    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid\n" +
-    "1a  F  asteroid shading: " + (flatShading ? "FLAT (one normal per triangle)" : "SMOOTH (averaged normals)");
+    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft\n" +
+    "1a  F  asteroid shading: " + (flatShading ? "FLAT (one normal per triangle)" : "SMOOTH (averaged normals)") + "\n" +
+    "1b  L  spacecraft material: " + (shipLit ? "LAMBERT (lit, smooth)" : "BASIC (unlit, flat color)");
 }
 
 // ----------------------------------------------------------------------------
-// 10. Resize and render loop
+// 11. Resize and render loop
 // ----------------------------------------------------------------------------
 
 window.addEventListener("resize", () => {
