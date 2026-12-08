@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 // ----------------------------------------------------------------------------
 // 1. Renderer: draws the scene into a <canvas> inside #app
@@ -54,16 +55,91 @@ starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPosit
 scene.add(new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, sizeAttenuation: false })));
 
 // ----------------------------------------------------------------------------
-// 5. HUD: a small readout that later steps will fill in
+// 5. Lights: one warm "sun" from the left plus a very faint ambient fill.
+//    Lit materials need lights, otherwise they render black.
+// ----------------------------------------------------------------------------
+
+const sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
+sun.position.set(-30, 12, 25);
+scene.add(sun);
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.12);
+scene.add(ambient);
+
+// ----------------------------------------------------------------------------
+// 6. Task 1a: asteroid for flat shading
+//    Start from a ball made of triangles, then make it rugged like a small
+//    asteroid such as Bennu: wider around the middle, with every corner pushed
+//    in or out by a random amount. mergeVertices first joins duplicate corners,
+//    so a moved corner stays attached to all its triangles (no cracks) and
+//    computeVertexNormals can average the normals for the smooth version.
+// ----------------------------------------------------------------------------
+
+const ball = new THREE.IcosahedronGeometry(2.2, 2);
+ball.deleteAttribute("normal");
+ball.deleteAttribute("uv");
+const rock = mergeVertices(ball);
+
+const corners = rock.attributes.position;
+const corner = new THREE.Vector3();
+for (let i = 0; i < corners.count; i++) {
+  corner.fromBufferAttribute(corners, i);
+  corner.multiplyScalar(1 + 0.2 * (1 - Math.abs(corner.y) / 2.2)); // wider at the equator
+  corner.multiplyScalar(1 + 0.35 * (rand() - 0.5));                // random bumps and dents
+  corners.setXYZ(i, corner.x, corner.y, corner.z);
+}
+rock.computeVertexNormals();
+
+const asteroidMaterial = new THREE.MeshLambertMaterial({ color: 0x8a7f73, flatShading: false });
+const asteroid = new THREE.Mesh(rock, asteroidMaterial);
+asteroid.position.set(-2, -1, 4);
+scene.add(asteroid);
+
+let flatShading = false;
+function toggleFlatShading() {
+  flatShading = !flatShading;
+  asteroidMaterial.flatShading = flatShading;
+  asteroidMaterial.needsUpdate = true; // tell three.js to rebuild the shader
+}
+
+// ----------------------------------------------------------------------------
+// 7. Camera shortcuts: key 0 shows everything, key 1 flies to the asteroid
+// ----------------------------------------------------------------------------
+
+const views = {
+  Digit0: { target: [0, 0, 0], position: [0, 4, 26] },
+  Digit1: { target: [-2, -1, 4], position: [-2, 0.5, 11] }
+};
+
+function goToView(name) {
+  const v = views[name];
+  controls.target.set(...v.target);
+  camera.position.set(...v.position);
+}
+
+// ----------------------------------------------------------------------------
+// 8. Keyboard
+// ----------------------------------------------------------------------------
+
+window.addEventListener("keydown", (e) => {
+  if (views[e.code]) goToView(e.code);
+  if (e.code === "KeyF") toggleFlatShading();
+});
+
+// ----------------------------------------------------------------------------
+// 9. HUD: a small readout that later steps will fill in
 // ----------------------------------------------------------------------------
 
 const hud = document.getElementById("hud");
 function updateHud() {
-  hud.textContent = "Space shading lab\nDrag: orbit   Wheel: zoom";
+  hud.textContent =
+    "Space shading lab\n" +
+    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid\n" +
+    "1a  F  asteroid shading: " + (flatShading ? "FLAT (one normal per triangle)" : "SMOOTH (averaged normals)");
 }
 
 // ----------------------------------------------------------------------------
-// 6. Resize and render loop
+// 10. Resize and render loop
 // ----------------------------------------------------------------------------
 
 window.addEventListener("resize", () => {
