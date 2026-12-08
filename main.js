@@ -149,13 +149,62 @@ function toggleShipLighting() {
 }
 
 // ----------------------------------------------------------------------------
-// 8. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the spacecraft
+// 8. Task 1c: metallic probe with Phong material
+//    A simplified deep-space probe in the style of NASA's Voyager: a big dish,
+//    a small square gold body, and long booms. Phong = ambient + diffuse +
+//    specular. The specular part adds bright highlights that depend on where
+//    the viewer is, and "shininess" makes them smaller and sharper. The P key
+//    swaps every part between Phong and Lambert.
+// ----------------------------------------------------------------------------
+
+const probe = new THREE.Group();
+const probeParts = [];
+
+function addProbePart(geometry, color, x, y, z) {
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshPhongMaterial({
+    color, specular: 0xffffff, shininess: 120, side: THREE.DoubleSide
+  }));
+  mesh.userData.lambert = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  mesh.userData.phong = mesh.material;
+  mesh.position.set(x, y, z);
+  probe.add(mesh);
+  probeParts.push(mesh);
+  return mesh;
+}
+
+// Dish: the bottom cap of a sphere, opened upward
+const dish = new THREE.SphereGeometry(2.4, 48, 16, 0, Math.PI * 2, Math.PI - 0.65, 0.65).translate(0, 2.4, 0);
+addProbePart(dish, 0xdfe3e8, 0, 0, 0);                                                                      // dish
+addProbePart(new THREE.BoxGeometry(1.2, 0.7, 1.2), 0xc9a24a, 0, -0.45, 0);                                  // gold body
+addProbePart(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 8), 0x9aa3ad, 0, 0.6, 0);                          // dish feed rod
+addProbePart(new THREE.SphereGeometry(0.1, 16, 12), 0x9aa3ad, 0, 1.25, 0);                                  // feed tip
+addProbePart(new THREE.CylinderGeometry(0.04, 0.04, 3, 8).rotateZ(Math.PI / 2), 0x9aa3ad, 2.2, -0.3, 0);    // power boom
+addProbePart(new THREE.CylinderGeometry(0.14, 0.14, 0.9, 16).rotateZ(Math.PI / 2), 0x4a4f57, 3.6, -0.3, 0); // power units
+addProbePart(new THREE.CylinderGeometry(0.04, 0.04, 3.4, 8).rotateZ(Math.PI / 2), 0x9aa3ad, -2.1, -0.3, 0); // science boom
+addProbePart(new THREE.BoxGeometry(0.4, 0.3, 0.3), 0x4a4f57, -3.9, -0.3, 0);                                // instruments
+
+probe.position.set(3, 1.5, -5);
+probe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.5, 0.3, 0.81).normalize()); // aim the dish
+scene.add(probe);
+
+let probeIsPhong = true;
+function toggleProbeMaterial() {
+  probeIsPhong = !probeIsPhong;
+  for (const part of probeParts) {
+    part.material = probeIsPhong ? part.userData.phong : part.userData.lambert;
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 9. Camera shortcuts: key 0 shows everything, 1 the asteroid, 2 the
+//    spacecraft, 3 the probe
 // ----------------------------------------------------------------------------
 
 const views = {
   Digit0: { target: [0, 0, 0], position: [0, 4, 26] },
   Digit1: { target: [-4, -1, 3], position: [-4, 0.5, 10] },
-  Digit2: { target: [7, 0, 6], position: [7.5, 2.5, 11] }
+  Digit2: { target: [7, 0, 6], position: [7.5, 2.5, 11] },
+  Digit3: { target: [3, 1.5, -5], position: [9, 3, 3] }
 };
 
 function goToView(name) {
@@ -165,30 +214,32 @@ function goToView(name) {
 }
 
 // ----------------------------------------------------------------------------
-// 9. Keyboard
+// 10. Keyboard
 // ----------------------------------------------------------------------------
 
 window.addEventListener("keydown", (e) => {
   if (views[e.code]) goToView(e.code);
   if (e.code === "KeyF") toggleFlatShading();
   if (e.code === "KeyL") toggleShipLighting();
+  if (e.code === "KeyP") toggleProbeMaterial();
 });
 
 // ----------------------------------------------------------------------------
-// 10. HUD: a small readout that later steps will fill in
+// 11. HUD: a small readout that later steps will fill in
 // ----------------------------------------------------------------------------
 
 const hud = document.getElementById("hud");
 function updateHud() {
   hud.textContent =
     "Space shading lab\n" +
-    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft\n" +
+    "Drag: orbit   Wheel: zoom   0: overview   1: asteroid   2: spacecraft   3: probe\n" +
     "1a  F  asteroid shading: " + (flatShading ? "FLAT (one normal per triangle)" : "SMOOTH (averaged normals)") + "\n" +
-    "1b  L  spacecraft material: " + (shipLit ? "LAMBERT (lit, smooth)" : "BASIC (unlit, flat color)");
+    "1b  L  spacecraft material: " + (shipLit ? "LAMBERT (lit, smooth)" : "BASIC (unlit, flat color)") + "\n" +
+    "1c  P  probe material: " + (probeIsPhong ? "PHONG (diffuse + specular highlight)" : "LAMBERT (no highlight)");
 }
 
 // ----------------------------------------------------------------------------
-// 11. Resize and render loop
+// 12. Resize and render loop
 // ----------------------------------------------------------------------------
 
 window.addEventListener("resize", () => {
